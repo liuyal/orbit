@@ -1,5 +1,5 @@
 # Use the official MongoDB image as the base
-FROM mongo:latest
+FROM mongo:8.3.9
 
 # Maintainer information
 LABEL maintainer="jerry"
