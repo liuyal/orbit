@@ -2,7 +2,7 @@ services:
   runner-app:
     build:
       context: .
-      dockerfile: Dockerfile_runner
+      dockerfile: dockerfile_runner
     image: runner-app:latest
     env_file:
       - ..env/.env

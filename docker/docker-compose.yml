@@ -3,7 +3,7 @@ services:
   frontend-app:
     build:
       context: ..
-      dockerfile: docker/Dockerfile_frontend
+      dockerfile: docker/dockerfile_frontend
     image: frontend-app:latest
     container_name: frontend-app
     restart: unless-stopped
@@ -16,7 +16,7 @@ services:
   backend-app:
     build:
       context: .
-      dockerfile: Dockerfile_backend
+      dockerfile: dockerfile_backend
     image: backend-app:latest
     container_name: backend-app
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
   mongodb-app:
     build:
       context: .
-      dockerfile: Dockerfile_mongodb
+      dockerfile: dockerfile_mongodb
     image: mongodb-app:latest
     container_name: mongodb-app
     restart: unless-stopped
@@ -52,7 +52,7 @@ services:
   fileserver-app:
     build:
       context: .
-      dockerfile: Dockerfile_apache
+      dockerfile: dockerfile_apache
     image: apache-app:latest
     container_name: apache-app
     restart: unless-stopped
