@@ -139,7 +139,8 @@ async def create_test_case_in_project(request: Request,
     if test_case_key is None:
         # Auto-generate test_case_key using an atomic per-project counter
         seq = await db.get_next_sequence(DB_NAME_TM, f"{project_key}_tc")
-        test_case_key = f"{project_key}-{TC_KEY_PREFIX}{seq}"
+        # test_case_key = f"{project_key}-{TC_KEY_PREFIX}{seq}"
+        test_case_key = f"{project_key}-{seq}"
         request_data["test_case_key"] = test_case_key
 
     else:
@@ -168,7 +169,8 @@ async def create_test_case_in_project(request: Request,
         # Advance the counter so future auto-generated keys never collide with
         # manually-provided ones (e.g. user inserts T1, T2, T4 manually, then
         # two auto-inserts must start at T5 not T3/T4).
-        manual_num = int(test_case_key.split(TC_KEY_PREFIX)[-1])
+        # manual_num = int(test_case_key.split(TC_KEY_PREFIX)[-1])
+        manual_num = int(test_case_key.split("-")[-1])
         await db.sync_sequence(DB_NAME_TM, f"{project_key}_tc", manual_num)
 
     # Initialize counts and timestamps
