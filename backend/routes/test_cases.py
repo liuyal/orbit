@@ -143,15 +143,16 @@ async def create_test_case_in_project(request: Request,
         request_data["test_case_key"] = test_case_key
 
     else:
+        # Note: disabled to support existing key ids
         # regex check for valid test_case_key format, must be PRJ_KEY-T#
-        pattern = rf"^{project_key}-{TC_KEY_PREFIX}\d+$"
-        if not re.match(pattern, test_case_key):
-            return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"Key '{test_case_key}' is not valid. "
-                                  f"Must be in format {project_key}-{TC_KEY_PREFIX}#"
-                         }
-            )
+        # pattern = rf"^{project_key}-{TC_KEY_PREFIX}\d+$"
+        # if not re.match(pattern, test_case_key):
+        #     return JSONResponse(
+        #         status_code=status.HTTP_400_BAD_REQUEST,
+        #         content={"error": f"Key '{test_case_key}' is not valid. "
+        #                           f"Must be in format {project_key}-{TC_KEY_PREFIX}#"
+        #                  }
+        #     )
 
         # Check if test_case_key already exists with direct find_one
         existing = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {
