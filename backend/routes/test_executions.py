@@ -29,10 +29,11 @@ from backend.app.app_def import (
     DB_NAME_TM,
     TE_KEY_PREFIX
 )
-from backend.app.cache import cache_invalidate
+from backend.app.cache import cache_invalidate_prefix
 from backend.app.utility import (
     utc_time,
-    calculate_cycle_status
+    calculate_cycle_status,
+    tc_cache_prefix
 )
 from backend.models.test_executions import (
     TestExecution,
@@ -134,7 +135,7 @@ async def delete_all_test_execution_by_project(request: Request,
     )
 
     # Invalidate test case caches (all last_result / last_execution_key reset)
-    cache_invalidate("test_cases:all", f"test_cases:{project_key}")
+    cache_invalidate_prefix(tc_cache_prefix(project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -297,7 +298,7 @@ async def create_execution_by_test_case_key(request: Request,
     )
 
     # Invalidate test case caches (last_result / last_execution_key changed)
-    cache_invalidate("test_cases:all", f"test_cases:{project_key}")
+    cache_invalidate_prefix(tc_cache_prefix(project_key))
 
     return request_data
 
@@ -384,7 +385,7 @@ async def delete_all_execution_by_test_case_key(request: Request,
         )
 
     # Invalidate test case caches (last_result / last_execution_key reset)
-    cache_invalidate("test_cases:all", f"test_cases:{project_key}")
+    cache_invalidate_prefix(tc_cache_prefix(project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -414,7 +415,7 @@ async def get_execution_by_key(request: Request,
     return test_execution
 
 
-@router.put(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
+@router.patch(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
             tags=[DB_COLLECTION_TM_TE],
             response_model=TestExecution)
 async def update_execution_by_key(request: Request,
@@ -424,39 +425,27 @@ async def update_execution_by_key(request: Request,
 
     db = request.app.state.mdb
 
-    # Fetch execution directly to get doc and check existence in one call
-    existing_execution = await db.find_one(
-        DB_NAME_TM,
-        DB_COLLECTION_TM_TE,
-        {"execution_key": execution_key}
-    )
-    if existing_execution is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"{execution_key} not found"
-        )
-
     # Prepare request data, excluding None values
     request_data = execution.model_dump()
     request_data = {k: v for k, v in request_data.items() if v is not None}
     request_data["result"] = request_data["result"].upper()
 
-    # Update the execution in the database
-    result, matched_count = await db.update(
+    # Atomically update the execution and fetch the updated document
+    updated_execution = await db.find_one_and_update(
         DB_NAME_TM,
         DB_COLLECTION_TM_TE,
         request_data,
         {"execution_key": execution_key}
     )
-    if matched_count == 0:
+    if updated_execution is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{execution_key} not found"
         )
 
-    # Reuse already-fetched execution doc to extract keys — no re-fetch needed
-    test_case_key = existing_execution["test_case_key"]
-    cycle_key = existing_execution["test_cycle_key"]
+    # Reuse the updated execution doc to extract keys — no re-fetch needed
+    test_case_key = updated_execution["test_case_key"]
+    cycle_key = updated_execution["test_cycle_key"]
 
     # Concurrently fetch linked test case and cycle
     tc_data, cycle_data = await asyncio.gather(
@@ -507,13 +496,11 @@ async def update_execution_by_key(request: Request,
     )
 
     # Invalidate test case caches (last_result changed)
-    project_key = existing_execution.get("project_key")
+    project_key = updated_execution.get("project_key")
     if project_key:
-        cache_invalidate("test_cases:all", f"test_cases:{project_key}")
+        cache_invalidate_prefix(tc_cache_prefix(project_key))
 
-    # Return the updated execution (merge request_data into existing doc)
-    existing_execution.update(request_data)
-    return existing_execution
+    return updated_execution
 
 
 @router.delete(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
@@ -565,6 +552,6 @@ async def delete_execution_by_key(request: Request,
     # Invalidate test case caches (last_execution_key / last_result may have changed)
     project_key = test_execution.get("project_key")
     if project_key:
-        cache_invalidate("test_cases:all", f"test_cases:{project_key}")
+        cache_invalidate_prefix(tc_cache_prefix(project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

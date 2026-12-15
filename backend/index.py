@@ -6,7 +6,12 @@
 # ================================================================
 
 import logging.config
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -101,7 +106,7 @@ for router in routers:
 if __name__ == "__main__":
     log_conf = configure_logging(BACKEND_DIR / 'log_conf.yaml', args.debug)
     uvicorn.run(
-        "index:app",
+        "backend.index:app",
         host=args.host,
         port=int(args.port),
         reload=args.debug,

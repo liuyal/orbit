@@ -25,18 +25,15 @@ from backend.app.app_def import (
     DB_COLLECTION_TM_TC,
     DB_COLLECTION_TM_TE,
     DB_NAME_TM,
-    TC_KEY_PREFIX,
-    P_CACHE_KEY_PREFIX,
-    TC_CACHE_KEY_PREFIX,
-    TE_CACHE_KEY_PREFIX,
-    TCY_CACHE_KEY_PREFIX
+    TC_KEY_PREFIX
 )
 from backend.app.cache import (
     cache_get,
     cache_set,
-    cache_invalidate, cache_invalidate_prefix
+    cache_invalidate,
+    cache_invalidate_project
 )
-from backend.app.utility import utc_time
+from backend.app.utility import utc_time, tc_cache_key
 from backend.models.test_cases import (
     TestCase,
     TestCaseCreate,
@@ -271,10 +268,7 @@ async def delete_all_test_case_from_project(request: Request,
     )
 
     # Invalidate all affected cache entries
-    cache_invalidate_prefix(f"{P_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TC_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TE_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TCY_CACHE_KEY_PREFIX}:{project_key}")
+    cache_invalidate_project(project_key)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -287,7 +281,7 @@ async def get_test_case_by_key(request: Request,
                                test_case_key: str):
     """Retrieve a specific test case by its ID within the specified project"""
 
-    cached_key = f"test_cases:{project_key}:{test_case_key}"
+    cached_key = tc_cache_key(project_key, test_case_key)
     cached = cache_get(cached_key)
     if cached is not None:
         return cached
@@ -395,7 +389,7 @@ async def update_test_case_by_key(request: Request,
         )
 
     # Invalidate stale test case and project caches
-    cache_invalidate(f"{TC_CACHE_KEY_PREFIX}:{project_key}")
+    cache_invalidate(tc_cache_key(project_key, test_case_key))
 
     return updated_test_case
 
@@ -470,9 +464,6 @@ async def delete_test_case_by_key(request: Request,
     )
 
     # Invalidate stale test case and project caches
-    cache_invalidate_prefix(f"{P_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TC_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TE_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TCY_CACHE_KEY_PREFIX}:{project_key}")
+    cache_invalidate_project(project_key)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

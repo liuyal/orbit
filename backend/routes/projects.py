@@ -23,19 +23,17 @@ from backend.app.app_def import (
     DB_COLLECTION_TM_TC,
     DB_COLLECTION_TM_TE,
     DB_COLLECTION_TM_TCY,
-    DB_NAME_TM,
-    P_CACHE_KEY_PREFIX,
-    TC_CACHE_KEY_PREFIX,
-    TE_CACHE_KEY_PREFIX,
-    TCY_CACHE_KEY_PREFIX
+    DB_NAME_TM
 )
 from backend.app.cache import (
     cache_get,
     cache_set,
-    cache_invalidate, cache_invalidate_prefix
+    cache_invalidate,
+    cache_invalidate_project
 )
 from backend.app.utility import (
-    utc_time
+    utc_time,
+    p_cache_key
 )
 from backend.models.projects import (
     Project,
@@ -149,7 +147,7 @@ async def get_project_by_key(request: Request,
                              project_key: str):
     """Endpoint to get project"""
 
-    cache_key = f"{P_CACHE_KEY_PREFIX}:{project_key}"
+    cache_key = p_cache_key(project_key)
     cached = cache_get(cache_key)
     if cached is not None:
         return cached
@@ -245,7 +243,7 @@ async def update_project_by_key(request: Request,
     )
 
     # Invalidate stale cached entries for this project
-    cache_invalidate(f"{P_CACHE_KEY_PREFIX}:{project_key}")
+    cache_invalidate(p_cache_key(project_key))
 
     return updated_project
 
@@ -337,9 +335,6 @@ async def delete_project_by_key(request: Request,
     )
 
     # Invalidate all project-related cache entries
-    cache_invalidate_prefix(f"{P_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TC_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TE_CACHE_KEY_PREFIX}:{project_key}")
-    cache_invalidate_prefix(f"{TCY_CACHE_KEY_PREFIX}:{project_key}")
+    cache_invalidate_project(project_key)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

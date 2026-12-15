@@ -36,6 +36,13 @@ This token should be kept secret and used in the request header when calling the
 DB_RESET_TOKEN
 ```
 
+## Running the backend locally
+
+From the `orbit-tm` directory, run `python -m backend.index`. Alternatively,
+run `python backend\index.py` directly. Both commands use the active Python
+environment and require the packages listed in `docker/requirements.txt` and
+an accessible MongoDB instance. Add `--debug` to enable automatic reload.
+
 # Build & Start Containers
 Host ports 80/443 are owned by the landing portal (separate `orbit-landing` repo), which proxies this stack at `/orbit/`.
 The frontend container only exposes port 80 internally. All containers share the external `orbit-net` network (created by `./setup.sh --start` if missing).

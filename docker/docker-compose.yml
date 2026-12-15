@@ -1,21 +1,21 @@
 services:
 
-  frontend-app:
+  tm-frontend-app:
     build:
       context: ..
       dockerfile: docker/dockerfile_frontend
-    image: frontend-app:latest
-    container_name: frontend-app
+    image: tm-frontend-app:latest
+    container_name: tm-frontend-app
     restart: unless-stopped
     networks:
       - orbit-net
 
-  backend-app:
+  tm-backend-app:
     build:
       context: .
       dockerfile: dockerfile_backend
-    image: backend-app:latest
-    container_name: backend-app
+    image: tm-backend-app:latest
+    container_name: tm-backend-app
     restart: unless-stopped
     env_file:
       - ../env/.env
@@ -46,23 +46,6 @@ services:
     networks:
       - orbit-net
 
-  fileserver-app:
-    build:
-      context: .
-      dockerfile: dockerfile_apache
-    image: apache-app:latest
-    container_name: apache-app
-    restart: unless-stopped
-    volumes:
-        - ../:/usr/local/apache2/htdocs/files
-        - /datadrive/sftp_user/orbitfs:/usr/local/apache2/htdocs/files
-    ports:
-      - "8888:80"
-      - "8443:443"
-    networks:
-      - orbit-net
-
-# Shared with the landing portal (orbit-landing repo), which owns host ports 80/443.
 # Create once with: docker network create orbit-net
 networks:
   orbit-net:

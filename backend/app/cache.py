@@ -13,6 +13,10 @@ from backend.app.app_def import (
     CACHE_MAX_SIZE,
     CACHE_TTL_SECONDS
 )
+from backend.app.utility import (
+    p_cache_key,
+    tc_cache_prefix
+)
 
 # ---------------------------------------------------------------------------
 # Cache configuration
@@ -52,6 +56,13 @@ def cache_invalidate_prefix(prefix: str) -> None:
         if key.startswith(prefix):
             # If prefix provided and key matches, invalidate it
             CACHE.pop(key, None)
+
+
+def cache_invalidate_project(project_key: str) -> None:
+    """Remove every cached entry belonging to a project."""
+
+    cache_invalidate(p_cache_key(project_key))
+    cache_invalidate_prefix(tc_cache_prefix(project_key))
 
 
 def cache_clear_all() -> None:

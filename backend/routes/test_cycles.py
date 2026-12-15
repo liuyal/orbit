@@ -32,7 +32,8 @@ from backend.app.app_def import (
 from backend.app.cache import cache_invalidate
 from backend.app.utility import (
     utc_time,
-    calculate_cycle_status
+    calculate_cycle_status,
+    p_cache_key
 )
 from backend.models.test_cycles import (
     TestCycle,
@@ -183,7 +184,7 @@ async def create_cycle_for_project(request: Request,
     )
 
     # Invalidate project caches (test_cycle_count changed)
-    cache_invalidate("projects:all", f"projects:{project_key}")
+    cache_invalidate(p_cache_key(project_key))
 
     return request_data
 
@@ -234,7 +235,7 @@ async def delete_all_cycles_by_project(request: Request,
     )
 
     # Invalidate project caches
-    cache_invalidate("projects:all", f"projects:{project_key}")
+    cache_invalidate(p_cache_key(project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -281,28 +282,21 @@ async def update_cycle_by_key(request: Request,
     request_data = {k: v for k, v in request_data.items() if v is not None}
     request_data["updated_at"] = utc_time()
 
-    # Update the cycle in the database
-    result, matched_count = await db.update(
+    # Atomically update the cycle and fetch the updated document
+    updated_cycle = await db.find_one_and_update(
         DB_NAME_TM,
         DB_COLLECTION_TM_TCY,
         request_data,
         {"test_cycle_key": test_cycle_key}
     )
 
-    if matched_count == 0:
+    if updated_cycle is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{test_cycle_key} not found"
         )
 
-    # Retrieve the updated test case
-    updated_test_cycle = await db.find_one(
-        DB_NAME_TM,
-        DB_COLLECTION_TM_TCY,
-        {"test_cycle_key": test_cycle_key}
-    )
-
-    return updated_test_cycle
+    return updated_cycle
 
 
 @router.delete(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
@@ -345,7 +339,7 @@ async def delete_cycle_by_key(request: Request,
     # Retrieve the project_key from the cycle doc we already fetched
     cycle_project_key = result.get("project_key")
     if cycle_project_key:
-        cache_invalidate("projects:all", f"projects:{cycle_project_key}")
+        cache_invalidate(p_cache_key(cycle_project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
