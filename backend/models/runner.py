@@ -7,10 +7,7 @@
 
 # model/runner.py
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
-router = APIRouter()
+from pydantic import BaseModel, ConfigDict
 
 
 class Runner(BaseModel):
@@ -26,4 +23,4 @@ class Runner(BaseModel):
     job: str
     job_url: str
     job_trigger_user: str
-    model_config = {"extra": "forbid"}
+    model_config = ConfigDict(extra="forbid")
