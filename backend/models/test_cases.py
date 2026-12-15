@@ -23,7 +23,7 @@ class TestCaseBase(BaseModel):
     test_frequency: list | None = []
     labels: list | None = []
     links: list | None = []
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
 
 class TestCase(TestCaseBase):

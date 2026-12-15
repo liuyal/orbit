@@ -17,7 +17,7 @@ class TestCycleBase(BaseModel):
     status: str | None = None
     folder: str | None = None
     executions: dict | None = {}
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
 
 class TestCycle(TestCycleBase):

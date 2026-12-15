@@ -13,12 +13,12 @@ from typing import Optional
 
 from fastapi import (
     APIRouter,
+    HTTPException,
     Request,
     status,
     Response
 )
 from natsort import natsorted
-from starlette.responses import JSONResponse
 
 from backend.app.app_def import (
     API_VERSION,
@@ -31,7 +31,7 @@ from backend.app.app_def import (
 )
 from backend.app.cache import cache_invalidate
 from backend.app.utility import (
-    get_current_utc_time,
+    utc_time,
     calculate_cycle_status
 )
 from backend.models.test_executions import (
@@ -61,18 +61,25 @@ async def get_all_executions_by_project(request: Request,
 
     # Concurrently check project exists and fetch executions
     project, test_executions = await asyncio.gather(
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {"project_key": project_key}),
-        db.find(DB_NAME_TM, DB_COLLECTION_TM_TE, {"project_key": project_key})
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_PRJ,
+            {"project_key": project_key}
+        ),
+        db.find(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            {"project_key": project_key}
+        )
     )
 
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=test_executions)
+    return test_executions
 
 
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/executions",
@@ -85,34 +92,45 @@ async def delete_all_test_execution_by_project(request: Request,
     db = request.app.state.mdb
 
     # Check project exists
-    project = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {
-        "project_key": project_key
-    })
+    project = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        {"project_key": project_key}
+    )
+
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
-    current_time = get_current_utc_time()
+    current_time = utc_time()
 
     # Concurrently: reset all test cases, reset all cycles, delete all executions
     await asyncio.gather(
         # Bulk reset last_execution_key and last_result on all test cases in project
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TC,
-                  {"last_execution_key": None,
-                   "last_result": "NOT_EXECUTED",
-                   "updated_at": current_time},
-                  {"project_key": project_key}),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            {"last_execution_key": None,
+             "last_result": "NOT_EXECUTED",
+             "updated_at": current_time},
+            {"project_key": project_key}),
 
         # Bulk reset executions map on all cycles in project
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY,
-                  {"executions": {}, "updated_at": current_time},
-                  {"project_key": project_key}),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"executions": {},
+             "updated_at": current_time},
+            {"project_key": project_key}),
 
         # Delete all executions for the project
-        db.delete(DB_NAME_TM, DB_COLLECTION_TM_TE,
-                  {"project_key": project_key})
+        db.delete(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            {"project_key": project_key}
+        )
     )
 
     # Invalidate test case caches (all last_result / last_execution_key reset)
@@ -134,33 +152,42 @@ async def get_all_executions_by_test_case_key(request: Request,
 
     # Concurrently check project and test case exist
     project, tc_data = await asyncio.gather(
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {"project_key": project_key}),
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {"test_case_key": test_case_key,
-                                                      "project_key": project_key})
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_PRJ,
+            {"project_key": project_key}
+        ),
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            {"test_case_key": test_case_key,
+             "project_key": project_key}
+        )
     )
 
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     if tc_data is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_case_key} not found"}
+            detail=f"{test_case_key} not found"
         )
 
     # Retrieve test executions matching project_key and test_case_key
-    test_executions = await db.find(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "project_key": project_key,
-        "test_case_key": test_case_key
-    })
+    test_executions = await db.find(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"project_key": project_key,
+         "test_case_key": test_case_key}
+    )
 
     test_executions = list(reversed(natsorted(test_executions, key=lambda x: x.get("execution_key"))))
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=test_executions)
+    return test_executions
 
 
 @router.post(f"/api/{API_VERSION}/tm/projects/{{project_key}}/test-cases/{{test_case_key}}/executions",
@@ -177,21 +204,29 @@ async def create_execution_by_test_case_key(request: Request,
 
     # Concurrently check project and test case exist
     project, tc_data = await asyncio.gather(
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {"project_key": project_key}),
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {"test_case_key": test_case_key,
-                                                      "project_key": project_key})
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_PRJ,
+            {"project_key": project_key}
+        ),
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            {"test_case_key": test_case_key,
+             "project_key": project_key}
+        )
     )
 
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     if tc_data is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_case_key} not found"}
+            detail=f"{test_case_key} not found"
         )
 
     if execution:
@@ -212,20 +247,22 @@ async def create_execution_by_test_case_key(request: Request,
         # regex check for valid execution_key format, must be PRJ_KEY-E#
         pattern = rf"^{project_key}-{TE_KEY_PREFIX}\d+$"
         if not re.match(pattern, execution_key):
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"test execution key '{execution_key}' is not valid. "
-                                  f"Must be in format {project_key}-{TE_KEY_PREFIX}#"}
+                detail=f"test execution key '{execution_key}' is not valid. "
+                       f"Must be in format {project_key}-{TE_KEY_PREFIX}#"
             )
 
         # Check if execution_key already exists with direct find_one
-        existing = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-            "execution_key": execution_key
-        })
+        existing = await db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            {"execution_key": execution_key}
+        )
         if existing is not None:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"{execution_key} already exists"}
+                detail=f"{execution_key} already exists"
             )
 
         # Advance the counter so future auto-generated keys never collide with
@@ -235,7 +272,7 @@ async def create_execution_by_test_case_key(request: Request,
         await db.sync_sequence(DB_NAME_TM, f"{project_key}_te", manual_num)
 
     # Initialize missing keys
-    current_time = get_current_utc_time()
+    current_time = utc_time()
     request_data["project_key"] = project_key
     request_data["test_case_key"] = test_case_key
     request_data["started_at"] = current_time
@@ -251,16 +288,18 @@ async def create_execution_by_test_case_key(request: Request,
     tc_data["updated_at"] = current_time
     tc_data["last_execution_key"] = execution_key
     tc_data["last_result"] = request_data["result"]
-    await db.update(DB_NAME_TM, DB_COLLECTION_TM_TC, tc_data, {
-        "project_key": project_key,
-        "test_case_key": test_case_key
-    })
+    await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TC,
+        tc_data,
+        {"project_key": project_key,
+         "test_case_key": test_case_key}
+    )
 
     # Invalidate test case caches (last_result / last_execution_key changed)
     cache_invalidate("test_cases:all", f"test_cases:{project_key}")
 
-    return JSONResponse(status_code=status.HTTP_201_CREATED,
-                        content=request_data)
+    return request_data
 
 
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/test-cases/{{test_case_key}}/executions",
@@ -274,60 +313,74 @@ async def delete_all_execution_by_test_case_key(request: Request,
     db = request.app.state.mdb
 
     # Check project exists
-    project = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {
-        "project_key": project_key
-    })
+    project = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        {"project_key": project_key}
+    )
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     # Check if test_case_key exists
-    tc_data = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {
-        "test_case_key": test_case_key,
-        "project_key": project_key
-    })
+    tc_data = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TC,
+        {"test_case_key": test_case_key,
+         "project_key": project_key}
+    )
     if tc_data is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_case_key} not found"}
+            detail=f"{test_case_key} not found"
         )
 
     # Check project exists
-    test_cycles = await db.find(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-        "project_key": project_key
-    })
+    test_cycles = await db.find(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TCY,
+        {"project_key": project_key}
+    )
     for cycle in test_cycles:
         if test_case_key in cycle.get("executions", {}):
             # remove execution key from cycle
             cycle["executions"].pop(test_case_key)
-            cycle["updated_at"] = get_current_utc_time()
-            await db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY, cycle, {
-                "test_cycle_key": cycle["test_cycle_key"]
-            })
+            cycle["updated_at"] = utc_time()
+            await db.update(
+                DB_NAME_TM,
+                DB_COLLECTION_TM_TCY,
+                cycle,
+                {"test_cycle_key": cycle["test_cycle_key"]}
+            )
 
     # Update test case info
-    tc_data["updated_at"] = get_current_utc_time()
+    tc_data["updated_at"] = utc_time()
     tc_data["last_execution_key"] = None
     tc_data["last_result"] = "NOT_EXECUTED"
-    await db.update(DB_NAME_TM, DB_COLLECTION_TM_TC, tc_data, {
-        "project_key": project_key,
-        "test_case_key": test_case_key
-    })
+    await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TC,
+        tc_data,
+        {"project_key": project_key,
+         "test_case_key": test_case_key}
+    )
 
     # Delete all test executions for the specified test case
-    result, deleted_count = await db.delete(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "project_key": project_key,
-        "test_case_key": test_case_key
-    })
+    result, deleted_count = await db.delete(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"project_key": project_key,
+         "test_case_key": test_case_key}
+    )
 
     if deleted_count == 0:
         # Test case has no executions
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            content={"error": f"No test executions found "
-                              f"for test case {test_case_key}"}
+            detail=f"No test executions found "
+                   f"for test case {test_case_key}"
         )
 
     # Invalidate test case caches (last_result / last_execution_key reset)
@@ -347,18 +400,18 @@ async def get_execution_by_key(request: Request,
     db = request.app.state.mdb
 
     # Retrieve test execution from database
-    test_execution = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    test_execution = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
     if test_execution is None:
-        # test execution not found
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"}
+            detail=f"{execution_key} not found"
         )
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=test_execution)
+    return test_execution
 
 
 @router.put(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
@@ -372,13 +425,15 @@ async def update_execution_by_key(request: Request,
     db = request.app.state.mdb
 
     # Fetch execution directly to get doc and check existence in one call
-    existing_execution = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    existing_execution = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
     if existing_execution is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"}
+            detail=f"{execution_key} not found"
         )
 
     # Prepare request data, excluding None values
@@ -387,13 +442,17 @@ async def update_execution_by_key(request: Request,
     request_data["result"] = request_data["result"].upper()
 
     # Update the execution in the database
-    result, matched_count = await db.update(DB_NAME_TM, DB_COLLECTION_TM_TE, request_data, {
-        "execution_key": execution_key
-    })
+    result, matched_count = await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        request_data,
+        {"execution_key": execution_key}
+    )
     if matched_count == 0:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"})
+            detail=f"{execution_key} not found"
+        )
 
     # Reuse already-fetched execution doc to extract keys — no re-fetch needed
     test_case_key = existing_execution["test_case_key"]
@@ -401,23 +460,31 @@ async def update_execution_by_key(request: Request,
 
     # Concurrently fetch linked test case and cycle
     tc_data, cycle_data = await asyncio.gather(
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {"test_case_key": test_case_key}),
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {"test_cycle_key": cycle_key})
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            {"test_case_key": test_case_key}
+        ),
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"test_cycle_key": cycle_key}
+        )
     )
 
     if tc_data is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_case_key} not found"}
+            detail=f"{test_case_key} not found"
         )
     if cycle_data is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{cycle_key} not found"}
+            detail=f"{cycle_key} not found"
         )
 
     # Prepare test case and cycle updates
-    current_time = get_current_utc_time()
+    current_time = utc_time()
     tc_data["last_result"] = request_data["result"]
     cycle_data["executions"][execution_key] = request_data["result"].upper()
     cycle_data = calculate_cycle_status(cycle_data)
@@ -425,8 +492,18 @@ async def update_execution_by_key(request: Request,
 
     # Apply both updates concurrently
     await asyncio.gather(
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TC, tc_data, {"test_case_key": test_case_key}),
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY, cycle_data, {"test_cycle_key": cycle_key})
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            tc_data,
+            {"test_case_key": test_case_key}
+        ),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            cycle_data,
+            {"test_cycle_key": cycle_key}
+        )
     )
 
     # Invalidate test case caches (last_result changed)
@@ -436,8 +513,7 @@ async def update_execution_by_key(request: Request,
 
     # Return the updated execution (merge request_data into existing doc)
     existing_execution.update(request_data)
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=existing_execution)
+    return existing_execution
 
 
 @router.delete(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
@@ -450,32 +526,41 @@ async def delete_execution_by_key(request: Request,
     db = request.app.state.mdb
 
     # Update test case info if last_execution_key matches the deleted execution
-    test_execution = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    test_execution = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
     if test_execution is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"}
+            detail=f"{execution_key} not found"
         )
 
     # Check linked test case
-    test_case = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TC, {
-        "test_case_key": test_execution["test_case_key"]
-    })
+    test_case = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TC,
+        {"test_case_key": test_execution["test_case_key"]}
+    )
     if test_case is not None and test_case["last_execution_key"] == execution_key:
         # Update test case info
-        test_case["updated_at"] = get_current_utc_time()
+        test_case["updated_at"] = utc_time()
         test_case["last_execution_key"] = None
         test_case["last_result"] = "NOT_EXECUTED"
-        await db.update(DB_NAME_TM, DB_COLLECTION_TM_TC, test_case, {
-            "test_case_key": test_execution["test_case_key"]
-        })
+        await db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TC,
+            test_case,
+            {"test_case_key": test_execution["test_case_key"]}
+        )
 
     # Delete the execution from the database
-    await db.delete_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    await db.delete_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
 
     # Invalidate test case caches (last_execution_key / last_result may have changed)
     project_key = test_execution.get("project_key")

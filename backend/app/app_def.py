@@ -49,6 +49,8 @@ class DB:
 
 # Global Constants
 API_VERSION = "v1"
+CACHE_MAX_SIZE = 256
+CACHE_TTL_SECONDS = 60
 
 # Directories
 ORBIT_ROOT_DIR = pathlib.Path(__file__).parents[2]
@@ -90,6 +92,12 @@ RUNNER_STATUS_CACHE = "runner_status_cache"
 TC_KEY_PREFIX = "T"
 TE_KEY_PREFIX = "E"
 TCY_KEY_PREFIX = "C"
+
+# Cache Key Prefixes
+P_CACHE_KEY_PREFIX = "project"
+TC_CACHE_KEY_PREFIX = "test-case"
+TE_CACHE_KEY_PREFIX = "test-execution"
+TCY_CACHE_KEY_PREFIX = "test-cycle"
 
 # DB Schemas
 PROJECT_SCHEMA = pydantic_to_mongo_jsonschema(Project.model_json_schema())

@@ -11,10 +11,10 @@ import logging
 
 from fastapi import (
     APIRouter,
+    HTTPException,
     Request,
     status
 )
-from starlette.responses import JSONResponse
 
 from backend.app.app_def import (
     API_VERSION,
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 @router.get(f"/api/{API_VERSION}/runners/status",
             tags=["runners"],
-            response_model=Runner,
+            response_model=list[Runner],
             status_code=status.HTTP_200_OK)
 async def get_runners_status(request: Request):
     """ Get the status of all runners. """
@@ -37,8 +37,7 @@ async def get_runners_status(request: Request):
     # Retrieve status from cache (dict keyed by name), return as list
     cache = getattr(request.app.state, RUNNER_STATUS_CACHE, {})
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=list(cache.values()))
+    return list(cache.values())
 
 
 @router.get(f"/api/{API_VERSION}/runners/status/{{name}}",
@@ -54,11 +53,12 @@ async def get_runners_status_by_name(request: Request,
     runner = cache.get(name)
 
     if runner is None:
-        return JSONResponse(status_code=status.HTTP_404_NOT_FOUND,
-                            content={"error": f"{name} not found"})
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{name} not found"
+        )
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=runner)
+    return runner
 
 
 @router.get(f"/api/{API_VERSION}/runners/history/{{name}}",

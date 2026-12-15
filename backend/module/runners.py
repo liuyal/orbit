@@ -26,7 +26,7 @@ from backend.models.runner import Runner
 
 
 def query_github_runners(repo: str):
-    """ get github runners info """
+    """ get Github runners info """
 
     # Get all self-hosted runners for the repository
     resp = requests.get(url=f"{GITHUB_API_URL}/repos/{GITHUB_OWNER}/{repo}/actions/runners",

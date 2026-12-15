@@ -14,6 +14,7 @@ import zipfile
 
 from fastapi import (
     APIRouter,
+    HTTPException,
     Request,
     status,
     Response
@@ -22,7 +23,6 @@ from fastapi.responses import (
     RedirectResponse,
     StreamingResponse
 )
-from starlette.responses import JSONResponse
 
 from backend.app.app_def import (
     API_VERSION,
@@ -32,7 +32,7 @@ from backend.app.app_def import (
     DB_NAME_RUNNERS,
     DB_RESET_TOKEN
 )
-from backend.app.cache import cache_invalidate_prefix
+from backend.app.cache import cache_clear_all
 
 router = APIRouter()
 
@@ -61,7 +61,6 @@ async def root(request: Request):
 
     logger.info(f"ROOT ENDPOINT")
     logger.debug("ROOT ENDPOINT DEBUG")
-
     # TODO add service status info
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -73,14 +72,12 @@ async def root_api(request: Request):
 
     logger.debug(f"/api/{API_VERSION} path redirecting to docs pages")
     base_url = f"{request.url.scheme}://{request.url.netloc}"
-
     return RedirectResponse(url=f"{base_url}/api/{API_VERSION}/docs")
 
 
 @router.get(f"/api/{API_VERSION}/db-export",
             tags=["root"])
-async def get_database_export(request: Request,
-                              db_name: DBTarget):
+async def get_database_export(request: Request, db_name: DBTarget):
     """ Root api endpoint to get a dump of the database. """
 
     def iterfile():
@@ -105,32 +102,20 @@ async def get_database_export(request: Request,
     # Spill to disk once the export exceeds ~50MB
     max_size = 25 * 1024 * 1024
     tmp_file = tempfile.SpooledTemporaryFile(max_size=max_size)
-
     with zipfile.ZipFile(tmp_file, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for db_item in db_target_list:
             collection_names = await db.list_collections(db_name=db_item.name)
             for collection_name in collection_names:
-
-                with zf.open(f"{db_item.name}/{collection_name}.json",
-                             mode="w",
-                             force_zip64=True) as entry:
-
+                with zf.open(f"{db_item.name}/{collection_name}.json", mode="w", force_zip64=True) as entry:
                     entry.write(b"[")
                     first = True
-
-                    async for doc in db.export_collection_stream(
-                            db_name=db_item.name,
-                            collection_name=collection_name
-                    ):
+                    async for doc in db.export_collection_stream(db_name=db_item.name, collection_name=collection_name):
                         if not first:
                             entry.write(b",")
-
                         first = False
                         entry.write(b"\n")
                         entry.write(json.dumps(doc, indent=2).encode("utf-8"))
-
                     entry.write(b"\n]")
-
     tmp_file.seek(0)
 
     return StreamingResponse(
@@ -150,8 +135,10 @@ async def reset_database(request: Request,
     """ Root endpoint to reset server database. """
 
     if db_reset_token != DB_RESET_TOKEN:
-        return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST,
-                            content={"error": f"Invalid token for db reset"})
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid token for db reset"
+        )
 
     db = request.app.state.mdb
 
@@ -161,7 +148,7 @@ async def reset_database(request: Request,
     # Call the configure function with the clean_db parameter to reset the database
     await db.configure(clean_db=db_target_list)
 
-    # Clear all in-memory caches so stale data is never served after a reset
-    cache_invalidate_prefix()
+    # Clear all in-memory caches
+    cache_clear_all()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -58,8 +58,7 @@ class MongoClient(DatabaseClient):
     async def close(self):
         """ Disconnect from the database. """
 
-        logging.info(f"Closing MongoDB connection "
-                     f"at {MONGODB_HOST}:{MONGODB_PORT}")
+        logging.info(f"Closing MongoDB connection at {MONGODB_HOST}:{MONGODB_PORT}")
 
         if self._db_client is not None:
             self._db_client.close()
@@ -109,7 +108,7 @@ class MongoClient(DatabaseClient):
                 if collection.name not in collections:
                     await self._db_client[db.name].create_collection(
                         collection.name,
-                        validator={"$jsonSchema": collection.schema}
+                        # validator={"$jsonSchema": collection.schema}
                     )
 
                 if collection.index:
@@ -200,6 +199,23 @@ class MongoClient(DatabaseClient):
 
         return result, result.matched_count
 
+    async def find_one_and_update(self,
+                                  db_name: str,
+                                  table: str,
+                                  data: dict,
+                                  query: dict) -> dict:
+        """ Atomically update one record and return the updated document.
+            Returns None if no record matches the query.
+        """
+
+        result = await self._db_client[db_name][table].find_one_and_update(
+            query,
+            {"$set": data},
+            return_document=ReturnDocument.AFTER
+        )
+
+        return self._convert_object_id(result)
+
     async def delete(self,
                      db_name: str,
                      table: str,
@@ -221,17 +237,17 @@ class MongoClient(DatabaseClient):
         return result, result.deleted_count
 
     async def get_next_sequence(self, db_name: str, sequence_name: str) -> int:
-        """Return the next integer in a named atomic counter sequence.
+        """ Return the next integer in a named atomic counter sequence.
 
-        Uses MongoDB's findOneAndUpdate + $inc to guarantee that no two
-        concurrent callers can ever receive the same value — eliminating the
-        read-max-then-insert race condition.
+            Uses MongoDB's findOneAndUpdate + $inc to guarantee that no two
+            concurrent callers can ever receive the same value — eliminating the
+            read-max-then-insert race condition.
 
-        Counters are stored in the `counters` collection of `db_name`:
-            { "_id": "<sequence_name>", "seq": <int> }
+            Counters are stored in the `counters` collection of `db_name`:
+                { "_id": "<sequence_name>", "seq": <int> }
 
-        The counter is created automatically on first use (upsert=True).
-        The sequence is 1-based: the first call returns 1.
+            The counter is created automatically on first use (upsert=True).
+            The sequence is 1-based: the first call returns 1.
         """
 
         result = await self._db_client[db_name]["counters"].find_one_and_update(
@@ -244,18 +260,18 @@ class MongoClient(DatabaseClient):
         return int(result["seq"])
 
     async def sync_sequence(self, db_name: str, sequence_name: str, min_value: int) -> None:
-        """Advance the named counter to at least min_value.
+        """ Advance the named counter to at least min_value.
 
-        Called whenever a manually-supplied key is accepted so that the next
-        auto-generated key can never collide with any key the user has already
-        inserted.
+            Called whenever a manually-supplied key is accepted so that the next
+            auto-generated key can never collide with any key the user has already
+            inserted.
 
-        Uses MongoDB's $max operator, which is a no-op when the stored seq is
-        already >= min_value, and is itself atomic — safe under concurrency.
+            Uses MongoDB's $max operator, which is a no-op when the stored seq is
+            already >= min_value, and is itself atomic — safe under concurrency.
 
-        Example: user inserts keys T1, T2, T4 manually.
-            sync_sequence(..., 4) is called for each accepted key.
-            Counter ends up at 4.  Next auto-generated key → T5.
+            Example: user inserts keys T1, T2, T4 manually.
+                sync_sequence(..., 4) is called for each accepted key.
+                Counter ends up at 4.  Next auto-generated key → T5.
         """
 
         await self._db_client[db_name]["counters"].update_one(

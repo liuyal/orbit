@@ -17,7 +17,7 @@ class TestExecutionBase(BaseModel):
     started_at: str | None = None
     finished_at: str | None = None
     links: list | None = []
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
 
 class TestExecution(TestExecutionBase):

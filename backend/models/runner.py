@@ -23,4 +23,4 @@ class Runner(BaseModel):
     job: str
     job_url: str
     job_trigger_user: str
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
