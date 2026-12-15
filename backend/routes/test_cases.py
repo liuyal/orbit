@@ -30,10 +30,13 @@ from backend.app.app_def import (
 from backend.app.cache import (
     cache_get,
     cache_set,
-    cache_invalidate,
+    cache_invalidate
+)
+from backend.app.utility import (
+    utc_time,
+    tc_cache_key,
     cache_invalidate_project
 )
-from backend.app.utility import utc_time, tc_cache_key
 from backend.models.test_cases import (
     TestCase,
     TestCaseCreate,

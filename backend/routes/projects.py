@@ -28,12 +28,12 @@ from backend.app.app_def import (
 from backend.app.cache import (
     cache_get,
     cache_set,
-    cache_invalidate,
-    cache_invalidate_project
+    cache_invalidate
 )
 from backend.app.utility import (
     utc_time,
-    p_cache_key
+    p_cache_key,
+    cache_invalidate_project
 )
 from backend.models.projects import (
     Project,

@@ -20,6 +20,10 @@ from backend.app.app_def import (
     TE_CACHE_KEY_PREFIX,
     TCY_CACHE_KEY_PREFIX
 )
+from backend.app.cache import (
+    cache_invalidate,
+    cache_invalidate_prefix
+)
 
 
 def configure_logging(file_path: pathlib.Path,
@@ -108,3 +112,10 @@ def tcy_cache_prefix(project_key: str) -> str:
     """Prefix matching every cached test cycle of a project."""
 
     return f"{TCY_CACHE_KEY_PREFIX}:{project_key}:"
+
+
+def cache_invalidate_project(project_key: str) -> None:
+    """Remove every cached entry belonging to a project."""
+
+    cache_invalidate(p_cache_key(project_key))
+    cache_invalidate_prefix(tc_cache_prefix(project_key))

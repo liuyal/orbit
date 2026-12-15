@@ -51,7 +51,7 @@ API_VERSION = "v1"
 CACHE_MAX_SIZE = 256
 CACHE_TTL_SECONDS = 60
 
-# Directories
+# Directory Constants
 ORBIT_ROOT_DIR = pathlib.Path(__file__).parents[2]
 BACKEND_DIR = pathlib.Path(__file__).parents[1]
 TMP_DIR = BACKEND_DIR / 'tmp'
