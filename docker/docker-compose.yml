@@ -7,11 +7,8 @@ services:
     image: frontend-app:latest
     container_name: frontend-app
     restart: unless-stopped
-    depends_on:
-      - backend-app
-    ports:
-      - "80:80"
-      - "443:443"
+    networks:
+      - orbit-net
 
   backend-app:
     build:
@@ -30,6 +27,8 @@ services:
       - "5000:5000"
     volumes:
       - ../:/home/orbit
+    networks:
+      - orbit-net
 
   mongodb-app:
     build:
@@ -44,6 +43,8 @@ services:
       - "27017:27017"
     volumes:
       - /datadrive/sftp_user/mongodb:/data/db
+    networks:
+      - orbit-net
 
   fileserver-app:
     build:
@@ -58,3 +59,11 @@ services:
     ports:
       - "8888:80"
       - "8443:443"
+    networks:
+      - orbit-net
+
+# Shared with the landing portal (orbit-landing repo), which owns host ports 80/443.
+# Create once with: docker network create orbit-net
+networks:
+  orbit-net:
+    external: true

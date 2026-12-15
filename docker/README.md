@@ -7,7 +7,14 @@ Build docker containers using build script
 
 # Plan: Split Landing Page and Runner Stack Into Separate Repos
 
-Status: proposal only, no code changed yet.
+Status: orbit side implemented (landing page lives in the separate `orbit-landing` repo); runners repo not created yet.
+
+Implemented in this repo:
+- Frontend production build uses `baseHref: /orbit/` (`frontend/angular.json`) and is served under `/orbit/` by `nginx.conf` (plain HTTP on port 80, no published host ports, no SSL, no `/api` proxy).
+- Landing component removed; `''` redirects to `projects`; the navbar brand links to the portal root `/`.
+- All services in `docker-compose.yml` join the external `orbit-net` network; `setup.sh --start` creates it if missing.
+
+Start order: `orbit-net` is created by `setup.sh --start` (or `docker network create orbit-net`), then start the `orbit-landing` stack, which owns host ports 80/443. Orbit is then available at `https://<host>/orbit/`.
 
 Goal: move the landing page and the runner UI/API into their own repos with their own Docker stacks, while keeping host ports 80/443 and linking everything together from the landing page.
 

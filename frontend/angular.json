@@ -31,6 +31,7 @@
           },
           "configurations": {
             "production": {
+              "baseHref": "/orbit/",
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
