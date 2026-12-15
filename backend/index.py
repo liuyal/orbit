@@ -5,7 +5,6 @@
 # License: MIT
 # ================================================================
 
-import asyncio
 import logging.config
 from contextlib import asynccontextmanager
 
@@ -20,7 +19,6 @@ from backend.app.build_parser import build_parser
 from backend.app.correlation import set_request_id
 from backend.app.utility import configure_logging
 from backend.db.mongodb import MongoClient
-from backend.module.runners import save_runner_status
 from backend.routes import routers
 
 logger = logging.getLogger(__name__)
@@ -28,35 +26,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app):
-    """ Lifespan context manager to handle startup
-        and shutdown events.
-    """
-
-    global runner_task
+    """ Lifespan context manager to handle startup and shutdown events. """
 
     # Initialize mongo client
     mongodb_client = MongoClient()
     await mongodb_client.connect()
     await mongodb_client.configure()
 
-    if not args.skip_background_tasks:
-        # Start the background task to save runner status periodically
-        runner_task = asyncio.create_task(save_runner_status(app, mongodb_client))
-        logger.info("Started background task")
-
     # Attach the database client to the app state
     app.state.mdb = mongodb_client
 
     yield
-
-    if args.skip_background_tasks:
-        # Cleanup: Cancel the background task
-        try:
-            runner_task.cancel()
-            await runner_task
-
-        except asyncio.CancelledError:
-            logger.info("Background task cancelled successfully")
 
     # Close the mongo client connection
     await mongodb_client.close()
@@ -119,8 +99,10 @@ for router in routers:
 
 if __name__ == "__main__":
     log_conf = configure_logging(BACKEND_DIR / 'log_conf.yaml', args.debug)
-    uvicorn.run("index:app",
-                host=args.host,
-                port=int(args.port),
-                reload=args.debug,
-                log_config=log_conf)
+    uvicorn.run(
+        "index:app",
+        host=args.host,
+        port=int(args.port),
+        reload=args.debug,
+        log_config=log_conf
+    )

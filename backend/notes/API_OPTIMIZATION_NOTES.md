@@ -163,18 +163,6 @@ Last updated: 2026-04-16 (all optimizations complete)
 
 ---
 
-## `runners.py` — 2 endpoints ✅ Optimized
-
-### `GET /runners/status` → `get_runners_status`
-
-- Returns `list(cache.values())` from dict-keyed cache.
-
-### `GET /runners/status/{name}` → `get_runners_status_by_name`
-
-- O(1) `cache.get(name)` lookup. Cache stored as `{name: runner_data}` dict in `module/runners.py`.
-
----
-
 ## `root.py` — 3 endpoints ✅ No Action Needed
 
 ### `GET /` → `root` — Returns 204. No DB calls.
@@ -216,8 +204,6 @@ Last updated: 2026-04-16 (all optimizations complete)
 | test_executions.py | `get_execution_by_key`                 | ✅ Good      | —                                                           |
 | test_executions.py | `update_execution_by_key`              | ✅ Optimized | Direct fetch, no re-fetch, concurrent TC+cycle ops          |
 | test_executions.py | `delete_execution_by_key`              | ✅ Good      | —                                                           |
-| runners.py         | `get_runners_status`                   | ✅ Optimized | Dict-keyed cache                                            |
-| runners.py         | `get_runners_status_by_name`           | ✅ Optimized | O(1) dict lookup                                            |
 | root.py            | `root`                                 | ✅ Good      | —                                                           |
 | root.py            | `root_api`                             | ✅ Good      | —                                                           |
 | root.py            | `reset_database`                       | ✅ Good      | —                                                           |

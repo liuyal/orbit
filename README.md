@@ -30,13 +30,6 @@ MONGODB_PORT=
 MONGODB_USER=
 MONGODB_PASSWORD=
 ```
-GITHUB ENV variables are required for Runner status fetch otherwise optional.
-```
-GITHUB_API_URL=
-GITHUB_OWNER=
-GITHUB_REPOSITORY=
-GITHUB_TOKEN=
-```
 A DB_RESET_TOKEN is required for resetting the database through API endpoint. 
 This token should be kept secret and used in the request header when calling the reset endpoint.
 ```
@@ -71,4 +64,13 @@ CONTAINER ID   IMAGE                 COMMAND                  CREATED         ST
 36e96089f5e0   backend-app:latest    "/usr/bin/supervisor…"   6 minutes ago   Up 6 minutes   0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp                                          backend-app
 df18b85294c5   apache-app:latest     "httpd-foreground"       6 minutes ago   Up 6 minutes   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp, 0.0.0.0:8443->443/tcp, [::]:8443->443/tcp   apache-app
 f9ad57f1ae43   mongodb-app:latest    "docker-entrypoint.s…"   6 minutes ago   Up 6 minutes   0.0.0.0:27017->27017/tcp, [::]:27017->27017/tcp                                      mongodb-app
+```
+Frontend build
+```
+npm i
+npm run start
+```
+Access via
+```
+https://localhost:4200/projects
 ```

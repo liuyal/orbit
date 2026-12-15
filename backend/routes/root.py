@@ -29,7 +29,6 @@ from backend.app.app_def import (
     DBTarget,
     DB_ALL,
     DB_NAME_TM,
-    DB_NAME_RUNNERS,
     DB_RESET_TOKEN
 )
 from backend.app.cache import cache_clear_all
@@ -44,9 +43,6 @@ def db_selection(db_name: DBTarget):
 
     if db_name == DBTarget.TM:
         return [DB_NAME_TM]
-
-    elif db_name == DBTarget.RUNNERS:
-        return [DB_NAME_RUNNERS]
 
     elif db_name == DBTarget.ALL:
         return DB_ALL
