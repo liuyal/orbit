@@ -27,19 +27,19 @@ RUN echo "=== Build output ===" && \
 FROM nginx:alpine
 
 # Copy built Angular app from build stage (support multiple output layouts)
-# The app is built with base href /orbit/, so it is served from the orbit subfolder
-COPY --from=build /app/dist/* /usr/share/nginx/html/orbit/
+# The app is built with base href /tm/, so it is served from the tm subfolder
+COPY --from=build /app/dist/* /usr/share/nginx/html/tm/
 
 # Rename index.csr.html to index.html for nginx if present
-RUN if [ -f /usr/share/nginx/html/orbit/index.csr.html ]; then \
-            mv /usr/share/nginx/html/orbit/index.csr.html /usr/share/nginx/html/orbit/index.html; \
+RUN if [ -f /usr/share/nginx/html/tm/index.csr.html ]; then \
+            mv /usr/share/nginx/html/tm/index.csr.html /usr/share/nginx/html/tm/index.html; \
         fi
 
-# If build output was placed under a subdirectory (e.g. /usr/share/nginx/html/orbit/browser),
+# If build output was placed under a subdirectory (e.g. /usr/share/nginx/html/tm/browser),
 # move its contents up into the orbit root so nginx serves index.html at /orbit/
-RUN for d in /usr/share/nginx/html/orbit/*; do \
+RUN for d in /usr/share/nginx/html/tm/*; do \
             if [ -d "$d" ]; then \
-                cp -r "$d"/* /usr/share/nginx/html/orbit/ || true; \
+                cp -r "$d"/* /usr/share/nginx/html/tm/ || true; \
                 rm -rf "$d" || true; \
             fi; \
         done
@@ -63,6 +63,6 @@ RUN rm -f /etc/nginx/conf.d/default.conf.dpkg-dist /etc/nginx/conf.d/default.con
 # Verify nginx config
 RUN echo "=== Nginx config ===" && cat /etc/nginx/conf.d/default.conf
 
-# Plain HTTP only; the landing portal terminates TLS and proxies /orbit/ here
+# Plain HTTP only; the landing portal terminates TLS and proxies /tm/ here
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

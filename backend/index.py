@@ -51,12 +51,12 @@ parser = build_parser()
 args = parser.parse_args()
 
 app = FastAPI(
-    title="ORBIT",
-    description="API spec for Orbit application",
+    title="ORBIT-TM",
+    description="API spec for Orbit TM application",
     version="0.1.0",
-    docs_url=f"/api/{API_VERSION}/docs",
-    redoc_url=f"/api/{API_VERSION}/redoc",
-    openapi_url=f"/api/{API_VERSION}/openapi.json",
+    docs_url=f"/api/{API_VERSION}/tm/docs",
+    redoc_url=f"/api/{API_VERSION}/tm/redoc",
+    openapi_url=f"/api/{API_VERSION}/tm/openapi.json",
     debug=args.debug,
     lifespan=lifespan
 )

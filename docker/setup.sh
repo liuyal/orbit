@@ -81,7 +81,7 @@ if [[ -n "$START_FLAG" ]]; then
   docker network inspect orbit-net >/dev/null 2>&1 || docker network create orbit-net
   echo "Starting Docker containers..."
   docker compose -f docker-compose.yml up -d $FORCE_RECREATE_FLAG
-  echo "Orbit is served at /orbit/ through the landing portal (orbit-landing), e.g. https://localhost/orbit/"
+  echo "Orbit is served at /tm/ through the landing portal (orbit-landing)"
 fi
 
 
