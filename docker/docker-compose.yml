@@ -1,28 +1,28 @@
 services:
 
-  tm-frontend-app:
+  tm-frontend:
     build:
       context: ..
       dockerfile: docker/dockerfile_frontend
-    image: tm-frontend-app:latest
-    container_name: tm-frontend-app
+    image: tm-frontend:latest
+    container_name: tm-frontend
     restart: unless-stopped
     networks:
       - orbit-net
 
-  tm-backend-app:
+  tm-backend:
     build:
       context: .
       dockerfile: dockerfile_backend
-    image: tm-backend-app:latest
-    container_name: tm-backend-app
+    image: tm-backend:latest
+    container_name: tm-backend
     restart: unless-stopped
     env_file:
       - ../env/.env
     environment:
-      - MONGODB_HOST=mongodb-app
+      - MONGODB_HOST=mongodb
     depends_on:
-      - mongodb-app
+      - mongodb
     ports:
       - "5000:5000"
     volumes:
@@ -30,12 +30,12 @@ services:
     networks:
       - orbit-net
 
-  mongodb-app:
+  mongodb:
     build:
       context: .
       dockerfile: dockerfile_mongodb
-    image: mongodb-app:latest
-    container_name: mongodb-app
+    image: mongodb:latest
+    container_name: mongodb
     restart: unless-stopped
     mem_limit: 1g
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.5"]
@@ -46,7 +46,6 @@ services:
     networks:
       - orbit-net
 
-# Create once with: docker network create orbit-net
 networks:
   orbit-net:
     external: true
