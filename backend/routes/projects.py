@@ -143,8 +143,7 @@ async def create_project_by_key(request: Request, project: ProjectCreate):
             tags=[DB_COLLECTION_TM_PRJ],
             response_model=Project,
             status_code=status.HTTP_200_OK)
-async def get_project_by_key(request: Request,
-                             project_key: str):
+async def get_project_by_key(request: Request, project_key: str):
     """Endpoint to get project"""
 
     cache_key = p_cache_key(project_key)

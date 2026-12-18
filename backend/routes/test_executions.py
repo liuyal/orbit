@@ -86,8 +86,7 @@ async def get_all_executions_by_project(request: Request,
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/executions",
                tags=[DB_COLLECTION_TM_TE],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_all_test_execution_by_project(request: Request,
-                                               project_key: str):
+async def delete_all_test_execution_by_project(request: Request, project_key: str):
     """Delete all test executions in the specified project"""
 
     db = request.app.state.mdb
@@ -394,8 +393,7 @@ async def delete_all_execution_by_test_case_key(request: Request,
             tags=[DB_COLLECTION_TM_TE],
             response_model=TestExecution,
             status_code=status.HTTP_200_OK)
-async def get_execution_by_key(request: Request,
-                               execution_key: str):
+async def get_execution_by_key(request: Request, execution_key: str):
     """Retrieve a specific test execution by its ID"""
 
     db = request.app.state.mdb
@@ -416,8 +414,8 @@ async def get_execution_by_key(request: Request,
 
 
 @router.patch(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
-            tags=[DB_COLLECTION_TM_TE],
-            response_model=TestExecution)
+              tags=[DB_COLLECTION_TM_TE],
+              response_model=TestExecution)
 async def update_execution_by_key(request: Request,
                                   execution_key: str,
                                   execution: TestExecutionUpdate):
@@ -506,8 +504,7 @@ async def update_execution_by_key(request: Request,
 @router.delete(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
                tags=[DB_COLLECTION_TM_TE],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_execution_by_key(request: Request,
-                                  execution_key: str):
+async def delete_execution_by_key(request: Request, execution_key: str):
     """Delete a specific test execution by its ID"""
 
     db = request.app.state.mdb

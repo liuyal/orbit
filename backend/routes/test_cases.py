@@ -219,8 +219,7 @@ async def create_test_case_in_project(request: Request,
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/test-cases",
                tags=[DB_COLLECTION_TM_TC],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_all_test_case_from_project(request: Request,
-                                            project_key: str):
+async def delete_all_test_case_from_project(request: Request, project_key: str):
     """Delete all test cases in the specified project"""
 
     db = request.app.state.mdb

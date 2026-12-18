@@ -54,8 +54,7 @@ DB_COLLECTION_TM_TCY = DB_COLLECTION_TM_TCY.name
             tags=[DB_COLLECTION_TM_TCY],
             response_model=list[TestCycle],
             status_code=status.HTTP_200_OK)
-async def get_all_cycles_for_project(request: Request,
-                                     project_key: str):
+async def get_all_cycles_for_project(request: Request, project_key: str):
     """Get all test cycles for project"""
 
     db = request.app.state.mdb
@@ -192,8 +191,7 @@ async def create_cycle_for_project(request: Request,
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/cycles",
                tags=[DB_COLLECTION_TM_TCY],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_all_cycles_by_project(request: Request,
-                                       project_key: str):
+async def delete_all_cycles_by_project(request: Request, project_key: str):
     """Delete all test cycles for a project"""
 
     db = request.app.state.mdb
@@ -302,8 +300,7 @@ async def update_cycle_by_key(request: Request,
 @router.delete(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
                tags=[DB_COLLECTION_TM_TCY],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_cycle_by_key(request: Request,
-                              test_cycle_key: str):
+async def delete_cycle_by_key(request: Request, test_cycle_key: str):
     """Delete a specific test cycle by its ID"""
 
     db = request.app.state.mdb
@@ -348,8 +345,7 @@ async def delete_cycle_by_key(request: Request,
             tags=[DB_COLLECTION_TM_TCY],
             response_model=dict,
             status_code=status.HTTP_200_OK)
-async def get_cycle_executions(request: Request,
-                               test_cycle_key: str):
+async def get_cycle_executions(request: Request, test_cycle_key: str):
     """Get all test executions associated with a specific test cycle"""
 
     db = request.app.state.mdb
