@@ -29,7 +29,7 @@ from backend.app.app_def import (
     DBTarget,
     DB_ALL,
     DB_NAME_TM,
-    DB_RESET_TOKEN
+    MONGODB_RESET_TOKEN
 )
 from backend.app.cache import cache_clear_all
 
@@ -130,7 +130,7 @@ async def reset_database(request: Request,
                          db_reset_token: str):
     """ Root endpoint to reset server database. """
 
-    if db_reset_token != DB_RESET_TOKEN:
+    if db_reset_token != MONGODB_RESET_TOKEN:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid token for db reset"

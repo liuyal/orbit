@@ -30,10 +30,10 @@ MONGODB_PORT=
 MONGODB_USER=
 MONGODB_PASSWORD=
 ```
-A DB_RESET_TOKEN is required for resetting the database through API endpoint. 
+A MONGODB_RESET_TOKEN is required for resetting the database through API endpoint. 
 This token should be kept secret and used in the request header when calling the reset endpoint.
 ```
-DB_RESET_TOKEN
+MONGODB_RESET_TOKEN=
 ```
 
 ## Running the backend locally
