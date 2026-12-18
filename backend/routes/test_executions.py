@@ -361,7 +361,7 @@ async def get_execution_by_key(request: Request,
                         content=test_execution)
 
 
-@router.put(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
+@router.patch(f"/api/{API_VERSION}/tm/executions/{{execution_key}}",
             tags=[DB_COLLECTION_TM_TE],
             response_model=TestExecution)
 async def update_execution_by_key(request: Request,

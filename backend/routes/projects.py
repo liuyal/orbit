@@ -171,7 +171,7 @@ async def get_project_by_key(request: Request,
                         content=project)
 
 
-@router.put(f"/api/{API_VERSION}/tm/projects/{{project_key}}",
+@router.patch(f"/api/{API_VERSION}/tm/projects/{{project_key}}",
             tags=[DB_COLLECTION_TM_PRJ],
             response_model=Project,
             status_code=status.HTTP_200_OK)

@@ -241,7 +241,7 @@ async def get_cycle_by_key(request: Request,
                             content=result)
 
 
-@router.put(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
+@router.patch(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
             tags=[DB_COLLECTION_TM_TCY],
             response_model=TestCycle,
             status_code=status.HTTP_200_OK)

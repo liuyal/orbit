@@ -284,7 +284,7 @@ async def get_test_case_by_key(request: Request,
                         content=result)
 
 
-@router.put(f"/api/{API_VERSION}/tm/projects/{{project_key}}/test-cases/{{test_case_key}}",
+@router.patch(f"/api/{API_VERSION}/tm/projects/{{project_key}}/test-cases/{{test_case_key}}",
             tags=[DB_COLLECTION_TM_TC],
             response_model=TestCase)
 async def update_test_case_by_key(request: Request,
