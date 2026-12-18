@@ -1,6 +1,6 @@
 # ================================================================
-# Orbit API
-# Description: FastAPI backend for the Orbit application.
+# JFT API
+# Description: FastAPI backend for the JFT application.
 # Author: Jerry
 # License: MIT
 # ================================================================
@@ -9,20 +9,21 @@
 
 from cachetools import TTLCache
 
+from backend.app.app_def import (
+    CACHE_MAX_SIZE,
+    CACHE_TTL_SECONDS
+)
+
 # ---------------------------------------------------------------------------
 # Cache configuration
 # ---------------------------------------------------------------------------
 # maxsize  – maximum number of distinct cache entries before LRU eviction.
 # ttl      – seconds before a cached entry automatically expires.
 #
-# Cache keys used across the application:
-#   "projects:all"              → GET /tm/projects
-#   "projects:<project_key>"    → GET /tm/projects/{project_key}
-#   "test_cases:all"            → GET /tm/test-cases
-#   "test_cases:<project_key>"  → GET /tm/projects/{project_key}/test-cases
+# Cache keys used across the application
 # ---------------------------------------------------------------------------
 
-_cache: TTLCache = TTLCache(maxsize=256, ttl=60)
+_cache: TTLCache = TTLCache(maxsize=CACHE_MAX_SIZE, ttl=CACHE_TTL_SECONDS)
 
 
 def cache_get(key: str):
@@ -44,14 +45,15 @@ def cache_invalidate(*keys: str) -> None:
         _cache.pop(key, None)
 
 
-def cache_invalidate_prefix(prefix: str | None = None) -> None:
+def cache_invalidate_prefix(prefix: str) -> None:
     """Remove all cache entries whose key starts with prefix."""
 
     for key in list(_cache.keys()):
-        if prefix and key.startswith(prefix):
-            # If prefix provided and key matches, invalidate it
+        if key.startswith(prefix):
             _cache.pop(key, None)
 
-        else:
-            # If no prefix provided, invalidate all entries
-            _cache.pop(key, None)
+
+def cache_clear_all() -> None:
+    """Remove all entries from the cache."""
+
+    _cache.clear()

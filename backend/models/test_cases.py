@@ -5,61 +5,41 @@
 # License: MIT
 # ================================================================
 
-# routes/test_cases.py
+# models/test_cases.py
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
-router = APIRouter()
+from pydantic import BaseModel, ConfigDict
 
 
-class TestCase(BaseModel):
+class TestCaseBase(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    folder: str | None = None
+    status: str | None = None
+    priority: str | None = None
+    test_script: str | None = None
+    last_result: str | None = None
+    last_execution_key: str | None = None
+    failing_steps: str | None = None
+    test_frequency: list | None = []
+    labels: list | None = []
+    links: list | None = []
+    model_config = ConfigDict(extra="ignore")
+
+
+class TestCase(TestCaseBase):
     _id: str
     test_case_key: str
     project_key: str
-    title: str | None
-    description: str | None
-    folder: str | None
     created_at: str
-    updated_at: str | None
-    status: str | None
-    priority: str | None
-    test_script: str | None
-    last_result: str | None
-    last_execution_key: str | None
-    failing_steps: str | None
-    test_frequency: list = []
-    labels: list = []
-    links: list = []
+    updated_at: str | None = None
 
 
-class TestCaseCreate(BaseModel):
-    test_case_key: str = None
-    project_key: str = None
-    title: str = None
-    description: str = None
-    folder: str = None
-    status: str = None
-    priority: str = None
-    test_script: str = None
-    last_result: str = None
-    last_execution_key: str = None
-    failing_steps: str = None
-    test_frequency: list = []
-    labels: list = []
-    links: list = []
+class TestCaseCreate(TestCaseBase):
+    test_case_key: str | None = None
+    project_key: str | None = None
 
 
-class TestCaseUpdate(BaseModel):
-    title: str = None
-    description: str = None
-    folder: str = None
-    status: str = None
-    priority: str = None
-    test_script: str = None
-    last_result: str = None
-    last_execution_key: str = None
-    failing_steps: str = None
-    test_frequency: list = None
-    labels: list = None
-    links: list = None
+class TestCaseUpdate(TestCaseBase):
+    test_frequency: list | None = None
+    labels: list | None = None
+    links: list | None = None

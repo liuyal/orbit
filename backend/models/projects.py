@@ -7,10 +7,7 @@
 
 # model/projects.py
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
-router = APIRouter()
+from pydantic import BaseModel, ConfigDict
 
 
 class Project(BaseModel):
@@ -19,23 +16,23 @@ class Project(BaseModel):
     description: str
     created_at: str
     updated_at: str | None
-    is_active: bool
+    is_active: bool | None
     test_case_count: int | None
     test_cycle_count: int | None
-    labels: list = []
-    model_config = {"extra": "forbid"}
+    labels: list | None = []
+    model_config = ConfigDict(extra="ignore")
 
 
 class ProjectCreate(BaseModel):
     project_key: str
-    description: str = ""
-    is_active: bool = True
-    labels: list = []
-    model_config = {"extra": "forbid"}
+    description: str | None = None
+    is_active: bool | None = None
+    labels: list | None = None
+    model_config = ConfigDict(extra="ignore")
 
 
 class ProjectUpdate(BaseModel):
-    description: str = None
-    is_active: bool = None
-    labels: list = None
-    model_config = {"extra": "forbid"}
+    description: str | None = None
+    is_active: bool | None = None
+    labels: list | None = None
+    model_config = ConfigDict(extra="ignore")

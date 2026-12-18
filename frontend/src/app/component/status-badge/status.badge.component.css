@@ -25,19 +25,6 @@
   border: 1px solid #f11f1f;
 }
 
-/* Status Badge runner Variants */
-.status-badge.busy {
-  background-color: #914f16;
-  color: #fcd34d;
-  border: 1px solid #f59e0b;
-}
-
-.status-badge.runner.idle {
-  background-color: #253146;
-  color: #94a3b8;
-  border: 1px solid #475569;
-}
-
 /* Status Badge test_status Variants */
 .status-badge.test_status.approved {
   background-color: #4caf50;

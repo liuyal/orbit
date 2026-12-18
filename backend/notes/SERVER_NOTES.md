@@ -22,7 +22,6 @@ Key improvements applied:
 - `{"_id": 1}` projection used for key generation — no full documents loaded.
 - DB writes removed from GET handlers.
 - Redundant re-fetches eliminated by reusing already-fetched documents.
-- O(1) dict-keyed cache for runner status lookups.
 - Batch `$in` queries replace N×2 individual `find_one` loops in `get_cycle_executions`.
 - **Atomic counter (`get_next_sequence`) replaces `max()+1` key generation** in test cases, executions, and cycles — eliminates the concurrent duplicate-key race condition.
 - **`sync_sequence` advances the counter on every accepted manual key** — prevents auto-generated keys from colliding with manually-supplied keys that skipped ahead in the sequence (e.g. user inserts T1, T2, T4; next auto-key correctly yields T5 not T3/T4).

@@ -8,17 +8,17 @@
 # routes/cycles.py
 
 import asyncio
-import json
 import re
+from typing import Optional
+
 from fastapi import (
     APIRouter,
+    HTTPException,
     Request,
     status,
     Response
 )
 from natsort import natsorted
-from starlette.responses import JSONResponse
-from typing import Optional
 
 from backend.app.app_def import (
     API_VERSION,
@@ -31,8 +31,9 @@ from backend.app.app_def import (
 )
 from backend.app.cache import cache_invalidate
 from backend.app.utility import (
-    get_current_utc_time,
-    calculate_cycle_status
+    utc_time,
+    calculate_cycle_status,
+    p_cache_key
 )
 from backend.models.test_cycles import (
     TestCycle,
@@ -53,30 +54,36 @@ DB_COLLECTION_TM_TCY = DB_COLLECTION_TM_TCY.name
             tags=[DB_COLLECTION_TM_TCY],
             response_model=list[TestCycle],
             status_code=status.HTTP_200_OK)
-async def get_all_cycles_for_project(request: Request,
-                                     project_key: str):
+async def get_all_cycles_for_project(request: Request, project_key: str):
     """Get all test cycles for project"""
 
     db = request.app.state.mdb
 
     # Concurrently check project exists and fetch cycles
     project, test_cycles = await asyncio.gather(
-        db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {"project_key": project_key}),
-        db.find(DB_NAME_TM, DB_COLLECTION_TM_TCY, {"project_key": project_key})
+        db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_PRJ,
+            {"project_key": project_key}
+        ),
+        db.find(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"project_key": project_key}
+        )
     )
 
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     test_cycles = natsorted(test_cycles,
                             key=lambda x: x.get("test_cycle_key"),
                             reverse=True)
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=test_cycles)
+    return test_cycles
 
 
 @router.post(f"/api/{API_VERSION}/tm/projects/{{project_key}}/cycles",
@@ -91,13 +98,15 @@ async def create_cycle_for_project(request: Request,
     db = request.app.state.mdb
 
     # Check project exists
-    project = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {
-        "project_key": project_key
-    })
+    project = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        {"project_key": project_key}
+    )
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     if cycle:
@@ -120,20 +129,22 @@ async def create_cycle_for_project(request: Request,
         # regex check for valid test_cycle_key format, must be PRJ_KEY-C###
         pattern = rf"^{project_key}-{TCY_KEY_PREFIX}\d+$"
         if not re.match(pattern, test_cycle_key):
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"test cycle key '{test_cycle_key}' is not valid. "
-                                  f"Must be in format {project_key}-{TCY_KEY_PREFIX}#"}
+                detail=f"test cycle key '{test_cycle_key}' is not valid. "
+                       f"Must be in format {project_key}-{TCY_KEY_PREFIX}#"
             )
 
         # Check if test_cycle already exists with direct find_one
-        existing = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-            "test_cycle_key": test_cycle_key
-        })
+        existing = await db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"test_cycle_key": test_cycle_key}
+        )
         if existing is not None:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"{test_cycle_key} already exists"}
+                detail=f"{test_cycle_key} already exists"
             )
 
         # Advance the counter so future auto-generated keys never collide with
@@ -143,7 +154,7 @@ async def create_cycle_for_project(request: Request,
         await db.sync_sequence(DB_NAME_TM, f"{project_key}_tcy", manual_num)
 
     # Initialize counts and timestamps
-    current_time = get_current_utc_time()
+    current_time = utc_time()
     request_data["project_key"] = project_key
     request_data["created_at"] = current_time
     request_data["updated_at"] = current_time
@@ -159,57 +170,70 @@ async def create_cycle_for_project(request: Request,
     await db.create(DB_NAME_TM, DB_COLLECTION_TM_TCY, db_insert)
 
     # Update project test cycle count using db.count (no full document fetch)
-    project["test_cycle_count"] = await db.count(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-        "project_key": project_key
-    })
-    await db.update(DB_NAME_TM, DB_COLLECTION_TM_PRJ, project, {
-        "project_key": project_key
-    })
+    project["test_cycle_count"] = await db.count(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TCY,
+        {"project_key": project_key}
+    )
+    await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        project,
+        {"project_key": project_key}
+    )
 
     # Invalidate project caches (test_cycle_count changed)
-    cache_invalidate("projects:all", f"projects:{project_key}")
+    cache_invalidate(p_cache_key(project_key))
 
-    return JSONResponse(status_code=status.HTTP_201_CREATED,
-                        content=request_data)
+    return request_data
 
 
 @router.delete(f"/api/{API_VERSION}/tm/projects/{{project_key}}/cycles",
                tags=[DB_COLLECTION_TM_TCY],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_all_cycles_by_project(request: Request,
-                                       project_key: str):
+async def delete_all_cycles_by_project(request: Request, project_key: str):
     """Delete all test cycles for a project"""
 
     db = request.app.state.mdb
 
     # Check project exists
-    project = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_PRJ, {
-        "project_key": project_key
-    })
+    project = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        {"project_key": project_key}
+    )
     if project is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{project_key} not found"}
+            detail=f"{project_key} not found"
         )
 
     # Concurrently delete all cycles and clear test_cycle_key on all linked executions
     await asyncio.gather(
-        db.delete(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-            "project_key": project_key
-        }),
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TE,
-                  {"test_cycle_key": None},
-                  {"project_key": project_key})
+        db.delete(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"project_key": project_key}
+        ),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            {"test_cycle_key": None},
+            {"project_key": project_key}
+        )
     )
 
     # Update project cycle count to 0
     project["test_cycle_count"] = 0
-    await db.update(DB_NAME_TM, DB_COLLECTION_TM_PRJ, project, {
-        "project_key": project_key
-    })
+    await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_PRJ,
+        project,
+        {"project_key": project_key}
+    )
 
     # Invalidate project caches
-    cache_invalidate("projects:all", f"projects:{project_key}")
+    cache_invalidate(p_cache_key(project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -225,26 +249,25 @@ async def get_cycle_by_key(request: Request,
     db = request.app.state.mdb
 
     # Retrieve the test cycle from the database
-    result = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-        "test_cycle_key": test_cycle_key
-    })
+    result = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TCY,
+        {"test_cycle_key": test_cycle_key}
+    )
 
     if result is None:
-        # test case not found
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_cycle_key} not found"}
+            detail=f"{test_cycle_key} not found"
         )
 
-    else:
-        return JSONResponse(status_code=status.HTTP_200_OK,
-                            content=result)
+    return result
 
 
 @router.patch(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
-            tags=[DB_COLLECTION_TM_TCY],
-            response_model=TestCycle,
-            status_code=status.HTTP_200_OK)
+              tags=[DB_COLLECTION_TM_TCY],
+              response_model=TestCycle,
+              status_code=status.HTTP_200_OK)
 async def update_cycle_by_key(request: Request,
                               test_cycle_key: str,
                               cycle: TestCycleUpdate):
@@ -255,61 +278,65 @@ async def update_cycle_by_key(request: Request,
     # Prepare request data, excluding None values
     request_data = cycle.model_dump()
     request_data = {k: v for k, v in request_data.items() if v is not None}
-    request_data["updated_at"] = get_current_utc_time()
+    request_data["updated_at"] = utc_time()
 
-    # Update the cycle in the database
-    result, matched_count = await db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY, request_data, {
-        "test_cycle_key": test_cycle_key
-    })
+    # Atomically update the cycle and fetch the updated document
+    updated_cycle = await db.find_one_and_update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TCY,
+        request_data,
+        {"test_cycle_key": test_cycle_key}
+    )
 
-    if matched_count == 0:
-        return JSONResponse(
+    if updated_cycle is None:
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_cycle_key} not found"}
+            detail=f"{test_cycle_key} not found"
         )
 
-    # Retrieve the updated test case
-    updated_test_cycle = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-        "test_cycle_key": test_cycle_key
-    })
-
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=updated_test_cycle)
+    return updated_cycle
 
 
 @router.delete(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}",
                tags=[DB_COLLECTION_TM_TCY],
                status_code=status.HTTP_204_NO_CONTENT)
-async def delete_cycle_by_key(request: Request,
-                              test_cycle_key: str):
+async def delete_cycle_by_key(request: Request, test_cycle_key: str):
     """Delete a specific test cycle by its ID"""
 
     db = request.app.state.mdb
 
     # Check cycle exists
-    result = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-        "test_cycle_key": test_cycle_key
-    })
+    result = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TCY,
+        {"test_cycle_key": test_cycle_key}
+    )
     if result is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{test_cycle_key} not found"}
+            detail=f"{test_cycle_key} not found"
         )
 
     # Concurrently: delete the cycle and clear test_cycle_key on all linked executions
     await asyncio.gather(
-        db.delete_one(DB_NAME_TM, DB_COLLECTION_TM_TCY,
-                      {"test_cycle_key": test_cycle_key}),
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TE,
-                  {"test_cycle_key": None},
-                  {"test_cycle_key": test_cycle_key})
+        db.delete_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"test_cycle_key": test_cycle_key}
+        ),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            {"test_cycle_key": None},
+            {"test_cycle_key": test_cycle_key}
+        )
     )
 
     # Invalidate project caches (test_cycle_count changed)
     # Retrieve the project_key from the cycle doc we already fetched
     cycle_project_key = result.get("project_key")
     if cycle_project_key:
-        cache_invalidate("projects:all", f"projects:{cycle_project_key}")
+        cache_invalidate(p_cache_key(cycle_project_key))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -318,35 +345,34 @@ async def delete_cycle_by_key(request: Request,
             tags=[DB_COLLECTION_TM_TCY],
             response_model=dict,
             status_code=status.HTTP_200_OK)
-async def get_cycle_executions(request: Request,
-                               test_cycle_key: str):
+async def get_cycle_executions(request: Request, test_cycle_key: str):
     """Get all test executions associated with a specific test cycle"""
 
     db = request.app.state.mdb
 
-    response = await get_cycle_by_key(request, test_cycle_key)
-    if response.status_code == status.HTTP_404_NOT_FOUND:
-        return response
-
-    cycle_data = json.loads(response.body)
+    cycle_data = await get_cycle_by_key(request, test_cycle_key)
     cycle_executions = cycle_data.get("executions")
 
-    if not cycle_executions or len(cycle_executions) == 0:
-        return JSONResponse(status_code=status.HTTP_200_OK, content={})
+    if not cycle_executions:
+        return {}
 
     # Query 1: batch fetch all executions by execution_key
     exec_keys = list(cycle_executions.keys())
-    executions_list = await db.find(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": {"$in": exec_keys}
-    })
+    executions_list = await db.find(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": {"$in": exec_keys}}
+    )
 
     # Extract test_case_keys from execution docs for second batch query
     tc_keys = [e["test_case_key"] for e in executions_list if "test_case_key" in e]
 
     # Query 2: batch fetch all linked test cases by test_case_key
-    test_cases_list = await db.find(DB_NAME_TM, DB_COLLECTION_TM_TC, {
-        "test_case_key": {"$in": tc_keys}
-    })
+    test_cases_list = await db.find(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TC,
+        {"test_case_key": {"$in": tc_keys}}
+    )
 
     # Build O(1) lookup maps
     test_cases_map = {t["test_case_key"]: t for t in test_cases_list}
@@ -358,8 +384,7 @@ async def get_cycle_executions(request: Request,
         merged = {**exec_doc, **test_cases_map.get(tc_key, {})}
         result_data[exec_doc["execution_key"]] = merged
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=result_data)
+    return result_data
 
 
 @router.post(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}/executions",
@@ -372,45 +397,49 @@ async def add_execution_to_cycle(request: Request,
 
     db = request.app.state.mdb
 
-    test_execution = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    test_execution = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
     if test_execution is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"}
+            detail=f"{execution_key} not found"
         )
 
     # concurrency access retry
     max_retries = 25
 
     for attempt in range(max_retries):
-        cycle_data = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-            "test_cycle_key": test_cycle_key
-        })
+        cycle_data = await db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"test_cycle_key": test_cycle_key}
+        )
         if cycle_data is None:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                content={"error": f"{test_cycle_key} not found"}
+                detail=f"{test_cycle_key} not found"
             )
 
         # check execution project matches cycle project
         if test_execution["project_key"] != cycle_data["project_key"]:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"Execution {execution_key} "
-                                  f"belongs to different project "
-                                  f"{test_execution['project_key']}"}
+                detail=f"Execution {execution_key} "
+                       f"belongs to different project "
+                       f"{test_execution['project_key']}"
             )
 
         # Check execution does not already belong to a different cycle
         existing_cycle_key = test_execution.get("test_cycle_key", None)
         if existing_cycle_key is not None and existing_cycle_key != test_cycle_key:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                content={"error": f"Execution {execution_key} "
-                                  f"already in cycle "
-                                  f"{existing_cycle_key}"}
+                detail=f"Execution {execution_key} "
+                       f"already in cycle "
+                       f"{existing_cycle_key}"
             )
 
         # Snapshot of executions as read, used as the CAS filter below
@@ -424,10 +453,12 @@ async def add_execution_to_cycle(request: Request,
             current_exec_keys = list(cycle_data["executions"].keys())
 
             # Batch-fetch only executions already in the cycle that share the test_case_key
-            duplicate_execs = await db.find(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-                "execution_key": {"$in": current_exec_keys},
-                "test_case_key": tc_key
-            })
+            duplicate_execs = await db.find(
+                DB_NAME_TM,
+                DB_COLLECTION_TM_TE,
+                {"execution_key": {"$in": current_exec_keys},
+                 "test_case_key": tc_key}
+            )
 
             if duplicate_execs:
                 old_execution_key = duplicate_execs[0]["execution_key"]
@@ -438,38 +469,48 @@ async def add_execution_to_cycle(request: Request,
         cycle_data = calculate_cycle_status(cycle_data)
 
         # Attempt the update only if `executions` hasn't changed since we read it
-        _, matched_count = await db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY, cycle_data, {
-            "test_cycle_key": test_cycle_key,
-            "executions": original_executions
-        })
+        _, matched_count = await db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            cycle_data,
+            {"test_cycle_key": test_cycle_key,
+             "executions": original_executions}
+        )
 
         if matched_count:
             break
 
     else:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            content={"error": f"Could not add execution {execution_key} to cycle "
-                              f"{test_cycle_key} due to concurrent updates, "
-                              f"please retry"}
+            detail=f"Could not add execution {execution_key} to cycle "
+                   f"{test_cycle_key} due to concurrent updates, "
+                   f"please retry"
         )
 
     # Build concurrent update tasks
     test_execution["test_cycle_key"] = test_cycle_key
     update_tasks = [
-        db.update(DB_NAME_TM, DB_COLLECTION_TM_TE, test_execution, {"execution_key": execution_key}),
+        db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TE,
+            test_execution,
+            {"execution_key": execution_key}
+        ),
     ]
     # If we displaced an old execution, clear its cycle link at the same time
     if old_execution_key:
         update_tasks.append(
-            db.update(DB_NAME_TM, DB_COLLECTION_TM_TE,
-                      {"test_cycle_key": None},
-                      {"execution_key": old_execution_key})
+            db.update(
+                DB_NAME_TM,
+                DB_COLLECTION_TM_TE,
+                {"test_cycle_key": None},
+                {"execution_key": old_execution_key}
+            )
         )
     await asyncio.gather(*update_tasks)
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=cycle_data)
+    return cycle_data
 
 
 @router.delete(f"/api/{API_VERSION}/tm/cycles/{{test_cycle_key}}/executions/{{execution_key}}",
@@ -482,32 +523,36 @@ async def remove_executions_from_cycle(request: Request,
 
     db = request.app.state.mdb
 
-    test_execution = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TE, {
-        "execution_key": execution_key
-    })
+    test_execution = await db.find_one(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        {"execution_key": execution_key}
+    )
     if test_execution is None:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"error": f"{execution_key} not found"}
+            detail=f"{execution_key} not found"
         )
 
     max_retries = 20
     for attempt in range(max_retries):
-        cycle_data = await db.find_one(DB_NAME_TM, DB_COLLECTION_TM_TCY, {
-            "test_cycle_key": test_cycle_key
-        })
+        cycle_data = await db.find_one(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            {"test_cycle_key": test_cycle_key}
+        )
         if cycle_data is None:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                content={"error": f"{test_cycle_key} not found"}
+                detail=f"{test_cycle_key} not found"
             )
 
         # Check execution in cycle
         if test_execution["test_case_key"] not in cycle_data["executions"]:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                content={"error": f"Execution {execution_key} "
-                                  f"not in cycle {test_cycle_key}"}
+                detail=f"Execution {execution_key} "
+                       f"not in cycle {test_cycle_key}"
             )
 
         # Snapshot of executions as read, used as the CAS filter below
@@ -518,25 +563,32 @@ async def remove_executions_from_cycle(request: Request,
         cycle_data = calculate_cycle_status(cycle_data)
 
         # Attempt the update only if `executions` hasn't changed since we read it
-        _, matched_count = await db.update(DB_NAME_TM, DB_COLLECTION_TM_TCY, cycle_data, {
-            "test_cycle_key": test_cycle_key,
-            "executions": original_executions
-        })
+        _, matched_count = await db.update(
+            DB_NAME_TM,
+            DB_COLLECTION_TM_TCY,
+            cycle_data,
+            {"test_cycle_key": test_cycle_key,
+             "executions": original_executions}
+        )
 
         if matched_count:
             break
 
     else:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            content={"error": f"Could not remove execution {execution_key} from cycle "
-                              f"{test_cycle_key} due to concurrent updates, "
-                              f"please retry"}
+            detail=f"Could not remove execution {execution_key} from cycle "
+                   f"{test_cycle_key} due to concurrent updates, "
+                   f"please retry"
         )
 
     # Clear execution's cycle key
     test_execution["test_cycle_key"] = None
-    await db.update(DB_NAME_TM, DB_COLLECTION_TM_TE, test_execution, {"execution_key": execution_key})
+    await db.update(
+        DB_NAME_TM,
+        DB_COLLECTION_TM_TE,
+        test_execution,
+        {"execution_key": execution_key}
+    )
 
-    return JSONResponse(status_code=status.HTTP_200_OK,
-                        content=cycle_data)
+    return cycle_data

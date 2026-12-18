@@ -7,42 +7,29 @@
 
 # model/cycles.py
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
-router = APIRouter()
+from pydantic import BaseModel, ConfigDict
 
 
-class TestCycle(BaseModel):
+class TestCycleBase(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    created_at: str | None = None
+    status: str | None = None
+    folder: str | None = None
+    executions: dict | None = {}
+    model_config = ConfigDict(extra="ignore")
+
+
+class TestCycle(TestCycleBase):
     _id: str
     test_cycle_key: str
     project_key: str
-    title: str | None
-    description: str | None
-    created_at: str | None
-    updated_at: str | None
-    status: str | None
-    folder: str | None
-    executions: dict = {}
-    model_config = {"extra": "forbid"}
+    updated_at: str | None = None
 
 
-class TestCycleCreate(BaseModel):
-    test_cycle_key: str = None
-    title: str = None
-    description: str = None
-    created_at: str = None
-    status: str = None
-    folder: str = None
-    executions: dict = {}
-    model_config = {"extra": "forbid"}
+class TestCycleCreate(TestCycleBase):
+    test_cycle_key: str | None = None
 
 
-class TestCycleUpdate(BaseModel):
-    title: str = None
-    description: str = None
-    created_at: str = None
-    status: str = None
-    folder: str = None
-    executions: dict = None
-    model_config = {"extra": "forbid"}
+class TestCycleUpdate(TestCycleBase):
+    executions: dict | None = None
